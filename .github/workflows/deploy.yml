@@ -79,6 +79,11 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+          # Apps Script files share one global project scope; also detect
+          # duplicate top-level lexical declarations across separate files.
+          cat "${files[@]}" > "$RUNNER_TEMP/all-apps-script.js"
+          node --check "$RUNNER_TEMP/all-apps-script.js"
+          echo "Combined project syntax check passed."
           echo "Prepared source files:"
           find src -maxdepth 1 -type f -printf '%f\n' | sort
           clasp status
