@@ -1,39 +1,91 @@
 name: Deploy to Google Apps Script
 
+run-name: "Restore original POINT TABLE source to Apps Script"
+
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type DEPLOY to confirm replacing the Apps Script project source with this repository source'
+        description: 'Type DEPLOY to replace the live Apps Script project with the verified original POINT TABLE source from main'
         required: true
         type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: point-table-apps-script-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     if: ${{ inputs.confirm == 'DEPLOY' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Confirm deployment branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main" || {
+            echo "::error::Select the main branch. No Apps Script files were changed."
+            exit 1
+          }
+
+      - name: Check out verified main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Validate configuration and source
+
+      - name: Validate exact original project and target
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
-          test -n "$CLASPRC_JSON" || { echo "Missing CLASPRC_JSON secret"; exit 1; }
-          test -f .clasp.json || { echo "Missing .clasp.json"; exit 1; }
-          test -d src || { echo "Missing src directory. Run Pull Apps Script source first."; exit 1; }
-          find src -type f | grep -q . || { echo "src is empty. Refusing to deploy."; exit 1; }
+          set -euo pipefail
+          test -n "$CLASPRC_JSON" || { echo "::error::Missing repository secret CLASPRC_JSON."; exit 1; }
+
+          node <<'NODE'
+          const fs = require('fs');
+          const clasp = JSON.parse(fs.readFileSync('.clasp.json', 'utf8'));
+          if (clasp.scriptId !== '1jZ05nZz098Qgu7h0u0ZIBJkhFegCAjD8jje2ta5X_SvBWrS9Ei0Dtb9a') {
+            throw new Error('Unexpected Apps Script project ID; refusing deployment.');
+          }
+          if (clasp.rootDir !== 'src') {
+            throw new Error('Unexpected clasp rootDir; refusing deployment.');
+          }
+          JSON.parse(fs.readFileSync('src/appsscript.json', 'utf8'));
+          NODE
+
+          expected="$(printf '%s\n' Untitled.js appsscript.json control.gs.js gemini.js helpers.js main2.js main3.js main4.js test.js | sort)"
+          actual="$(find src -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::The src file list is not the verified original POINT TABLE set."
+            echo "Expected:"
+            printf '%s\n' "$expected"
+            echo "Found:"
+            printf '%s\n' "$actual"
+            exit 1
+          fi
+
+          while IFS= read -r -d '' file; do
+            echo "Syntax-checking $file"
+            node --check "$file"
+          done < <(find src -maxdepth 1 -type f -name '*.js' -print0)
+
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           chmod 600 "$HOME/.clasprc.json"
-      - name: Push source to Google Apps Script
+
+      - name: Push verified source to the original Apps Script project
         run: |
+          set -euo pipefail
           npm install --global @google/clasp
           clasp push --force
+
       - name: Remove credentials
         if: always()
         run: rm -f "$HOME/.clasprc.json"
