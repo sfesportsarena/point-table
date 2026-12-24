@@ -1,39 +1,93 @@
 name: Deploy to Google Apps Script
 
+run-name: "Deploy POINT TABLE Apps Script (${{ inputs.confirm == 'DEPLOY' && 'confirmed' || 'confirmation required' }})"
+
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type DEPLOY to confirm replacing the Apps Script project source with this repository source'
+        description: 'Type DEPLOY to confirm. This publishes the integration branch to the live Apps Script project.'
         required: true
         type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: point-table-apps-script-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    if: ${{ inputs.confirm == 'DEPLOY' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Check out the approved integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/sf-free-fire-system
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Validate configuration and source
+
+      - name: Validate confirmation, credentials, and target project
         env:
+          CONFIRM: ${{ inputs.confirm }}
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
-          test -n "$CLASPRC_JSON" || { echo "Missing CLASPRC_JSON secret"; exit 1; }
-          test -f .clasp.json || { echo "Missing .clasp.json"; exit 1; }
-          test -d src || { echo "Missing src directory. Run Pull Apps Script source first."; exit 1; }
-          find src -type f | grep -q . || { echo "src is empty. Refusing to deploy."; exit 1; }
+          set -euo pipefail
+          if [ "$CONFIRM" != "DEPLOY" ]; then
+            echo "::error::Confirmation must be exactly DEPLOY. No files were pushed."
+            exit 1
+          fi
+          test -n "$CLASPRC_JSON" || { echo "::error::Missing repository secret CLASPRC_JSON."; exit 1; }
+          test -f .clasp.json || { echo "::error::Missing .clasp.json."; exit 1; }
+          node -e "const c=require('./.clasp.json'); if(c.scriptId!=='1jZ05nZz098Qgu7h0u0ZIBJkhFegCAjD8jje2ta5X_SvBWrS9Ei0Dtb9a') process.exit(1)" || { echo "::error::Unexpected Apps Script project ID; refusing deployment."; exit 1; }
+          test -f src/sf-integration-audit.gs || { echo "::error::Missing src/sf-integration-audit.gs on integration branch."; exit 1; }
+          test -f src/team-database.gs || { echo "::error::Missing src/team-database.gs on integration branch."; exit 1; }
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           chmod 600 "$HOME/.clasprc.json"
-      - name: Push source to Google Apps Script
+
+      - name: Install clasp
+        run: npm install --global @google/clasp
+
+      - name: Back up helpers and pull current live Apps Script source
         run: |
-          npm install --global @google/clasp
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sf-helper-backup"
+          cp src/sf-integration-audit.gs "$RUNNER_TEMP/sf-helper-backup/"
+          cp src/team-database.gs "$RUNNER_TEMP/sf-helper-backup/"
+          rm -rf src
+          mkdir -p src
+          clasp pull
+          test -f src/appsscript.json || { echo "::error::Live Apps Script manifest was not pulled; refusing to push."; exit 1; }
+          test -f src/sf-integration-audit.js || { echo "::error::Live audit source file missing; refusing to push."; exit 1; }
+          test -f src/team-database.js || { echo "::error::Live team database source file missing; refusing to push."; exit 1; }
+
+      - name: Merge approved helpers and validate every JavaScript file
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/sf-helper-backup/sf-integration-audit.gs" src/sf-integration-audit.js
+          cp "$RUNNER_TEMP/sf-helper-backup/team-database.gs" src/team-database.js
+          shopt -s nullglob
+          files=(src/*.js)
+          test "${#files[@]}" -gt 0 || { echo "::error::No JavaScript source files found."; exit 1; }
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+          echo "Prepared source files:"
+          find src -maxdepth 1 -type f -printf '%f\n' | sort
+          clasp status
+
+      - name: Push validated source to the exact Apps Script project
+        run: |
+          set -euo pipefail
           clasp push
+
       - name: Remove credentials
         if: always()
         run: rm -f "$HOME/.clasprc.json"
