@@ -1,0 +1,141 @@
+// Runs when a checkbox is ticked on the CONTROL tab.
+// Labels:
+//   contains "no import"  -> runAllNoImport
+//   contains "manual"     -> runManualUpdate
+//   contains "gemini"     -> runAll
+function onControlEdit(e) {
+  if (!e || !e.range) return;
+
+  var sheet = e.range.getSheet();
+  if (sheet.getName() !== CONTROL_SHEET) return;
+  if (e.range.getNumRows() !== 1 || e.range.getNumColumns() !== 1) return;
+
+  var checked = false;
+  try {
+    checked = typeof e.range.isChecked === 'function' ? e.range.isChecked() : e.range.getValue() === true;
+  } catch (ignore) {
+    checked = e.range.getValue() === true || String(e.value || '').toUpperCase() === 'TRUE';
+  }
+  if (!checked) return;
+
+  var rowNo = e.range.getRow();
+  var lastCol = sheet.getLastColumn();
+  var row = sheet.getRange(rowNo, 1, 1, lastCol).getValues()[0];
+
+  var textCols = [];
+  for (var c = 0; c < row.length; c++) {
+    if (typeof row[c] !== 'boolean' && String(row[c] || '').trim() !== '') {
+      textCols.push(c);
+    }
+  }
+  if (!textCols.length) {
+    e.range.setValue(false);
+    return;
+  }
+
+  var labelCol = textCols[0];
+  var statusCol = textCols.length > 1 ? textCols[textCols.length - 1] : labelCol + 1;
+  var label = String(row[labelCol] || '').toLowerCase();
+
+  var fn = null;
+  if (/no ?import|without import/.test(label)) fn = runAllNoImport;
+  else if (label.indexOf('manual') !== -1) fn = runManualUpdate;
+  else if (label.indexOf('gemini') !== -1) fn = runAll;
+
+  if (!fn) {
+    sheet.getRange(rowNo, e.range.getColumn()).setValue(false);
+    sheet.getRange(rowNo, statusCol + 1).setValue('Unknown CONTROL row');
+    return;
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var statusCell = null;
+  if (statusCol < lastCol) {
+    statusCell = sheet.getRange(rowNo, statusCol + 1);
+    props.setProperty('SFA_STATUS_CELL', JSON.stringify({
+      sheet: sheet.getName(),
+      row: rowNo,
+      col: statusCol + 1,
+      t: new Date().getTime()
+    }));
+  } else {
+    props.deleteProperty('SFA_STATUS_CELL');
+  }
+
+  function setStatus(t) {
+    if (statusCell) statusCell.setValue(String(t).slice(0, 200));
+    SpreadsheetApp.flush();
+  }
+
+  setStatus('Running...');
+  try {
+    var msg = fn();
+    setStatus(msg ? msg : 'Done');
+  } catch (err) {
+    setStatus('Error: ' + String(err.message || err).slice(0, 180));
+  } finally {
+    e.range.setValue(false);
+  }
+}
+
+// Adds a NO IMPORT row directly under the Gemini workflow row.
+function addNoImportRow() {
+  var ss = SpreadsheetApp.openById(NEW_ID);
+  var sheet = ss.getSheetByName(CONTROL_SHEET);
+  if (!sheet) throw new Error('CONTROL tab not found.');
+
+  var data = sheet.getDataRange().getValues();
+  var srcRow = -1;
+  var labelCol = -1;
+
+  for (var r = 0; r < data.length; r++) {
+    for (var c = 0; c < data[r].length; c++) {
+      var v = data[r][c];
+      if (typeof v === 'string' && /no ?import|without import/i.test(v)) {
+        Logger.log('The NO IMPORT row already exists (row ' + (r + 1) + ').');
+        return;
+      }
+      if (srcRow === -1 && typeof v === 'string' && /gemini/i.test(v)) {
+        srcRow = r + 1;
+        labelCol = c + 1;
+      }
+    }
+  }
+
+  if (srcRow === -1) {
+    throw new Error('Could not find the "Gemini workflow" row on the CONTROL tab.');
+  }
+
+  var lastCol = sheet.getLastColumn();
+  sheet.insertRowAfter(srcRow);
+  sheet.getRange(srcRow, 1, 1, lastCol).copyTo(
+    sheet.getRange(srcRow + 1, 1, 1, lastCol)
+  );
+  sheet.getRange(srcRow + 1, labelCol).setValue('Gemini workflow NO IMPORT');
+
+  var newVals = sheet.getRange(srcRow + 1, 1, 1, lastCol).getValues()[0];
+  for (var k = 0; k < newVals.length; k++) {
+    var col = k + 1;
+    var value = newVals[k];
+    if (typeof value === 'boolean') {
+      sheet.getRange(srcRow + 1, col).setValue(false);
+    } else if (col !== labelCol && String(value || '').trim() !== '') {
+      sheet.getRange(srcRow + 1, col).setValue('Ready');
+    }
+  }
+  Logger.log('NO IMPORT row added under row ' + srcRow + '.');
+}
+
+// Run once to connect the CONTROL checkboxes to this script.
+function installControlTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'onControlEdit') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('onControlEdit')
+    .forSpreadsheet(NEW_ID)
+    .onEdit()
+    .create();
+  Logger.log('Trigger installed.');
+}
