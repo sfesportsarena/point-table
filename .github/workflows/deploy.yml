@@ -1,0 +1,39 @@
+name: Deploy to Google Apps Script
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY to confirm replacing the Apps Script project source with this repository source'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate configuration and source
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          test -n "$CLASPRC_JSON" || { echo "Missing CLASPRC_JSON secret"; exit 1; }
+          test -f .clasp.json || { echo "Missing .clasp.json"; exit 1; }
+          test -d src || { echo "Missing src directory. Run Pull Apps Script source first."; exit 1; }
+          find src -type f | grep -q . || { echo "src is empty. Refusing to deploy."; exit 1; }
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+      - name: Push source to Google Apps Script
+        run: |
+          npm install --global @google/clasp
+          clasp push --force
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
