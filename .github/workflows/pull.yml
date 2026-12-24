@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -37,7 +39,7 @@ jobs:
             echo "No source changes to commit."
           else
             git commit -m "[skip deploy] Import Apps Script source from clasp"
-            git push
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - name: Remove credentials
         if: always()
