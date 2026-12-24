@@ -33,7 +33,7 @@ jobs:
       - name: Push source to Google Apps Script
         run: |
           npm install --global @google/clasp
-          clasp push --force
+          clasp push
       - name: Remove credentials
         if: always()
         run: rm -f "$HOME/.clasprc.json"
