@@ -368,8 +368,8 @@ jobSaved = true;
 // Two image slots per match; process each match independently.
 // The final button rebuilds the combined POINT TABLE.
 // ----------------------------------------------------
-function openMatchUploadPanel() {
-  var html = HtmlService.createHtmlOutput(`
+function matchUploadHtml_() {
+  return HtmlService.createHtmlOutput(`
 <!doctype html>
 <html>
 <head>
@@ -452,7 +452,15 @@ function generateFinal(){
 </script>
 </body>
 </html>`).setTitle('Match Screenshot Upload');
-  SpreadsheetApp.getUi().showSidebar(html);
+}
+
+function openMatchUploadPanel() {
+  SpreadsheetApp.getUi().showSidebar(matchUploadHtml_());
+}
+
+// Web-app entry point for phone browsers (deploy as a web app, access: only yourself).
+function doGet() {
+  return matchUploadHtml_();
 }
 
 function processUploadedMatch(matchNo, uploadedFiles) {
