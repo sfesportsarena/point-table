@@ -161,9 +161,12 @@ function installDriveWatchTrigger() {
   var props = PropertiesService.getScriptProperties();
   MATCH_FOLDER_IDS.forEach(function(folderId) {
     getScreenshotFiles(folderId).forEach(function(file) {
-      props.setProperty(DRIVE_FILE_PREFIX_ + file.getId(), String(file.getLastUpdated().getTime()));
+      var fileKey = DRIVE_FILE_PREFIX_ + file.getId();
+      if (!props.getProperty(fileKey)) props.setProperty(fileKey, String(file.getLastUpdated().getTime()));
     });
   });
+
+  props.setProperty('SFA_DRIVE_WATCH_INSTALLED', 'true');
 
   ScriptApp.newTrigger('scanNewMatchScreenshots')
     .timeBased()
@@ -185,6 +188,7 @@ function scanNewMatchScreenshots() {
 
   try {
     var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('SFA_DRIVE_WATCH_INSTALLED') !== 'true') return 'Install the 1-minute Drive auto-scan first.';
     if (props.getProperty(JOB_KEY)) return 'Skipped: a screenshot job is already running.';
 
     var changedMatches = [];
