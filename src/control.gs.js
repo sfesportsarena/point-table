@@ -19,23 +19,10 @@ function onControlEdit(e) {
   if (!checked) return;
 
   var rowNo = e.range.getRow();
-  var lastCol = sheet.getLastColumn();
+  var lastCol = Math.max(sheet.getLastColumn(), 3);
   var row = sheet.getRange(rowNo, 1, 1, lastCol).getValues()[0];
-
-  var textCols = [];
-  for (var c = 0; c < row.length; c++) {
-    if (typeof row[c] !== 'boolean' && String(row[c] || '').trim() !== '') {
-      textCols.push(c);
-    }
-  }
-  if (!textCols.length) {
-    e.range.setValue(false);
-    return;
-  }
-
-  var labelCol = textCols[0];
-  var statusCol = textCols.length > 1 ? textCols[textCols.length - 1] : labelCol + 1;
-  var label = String(row[labelCol] || '').toLowerCase();
+  var label = String(row[0] || '').trim().toLowerCase();
+  var statusCell = sheet.getRange(rowNo, 3);
 
   var fn = null;
   if (/no ?import|without import/.test(label)) fn = runAllNoImport;
@@ -43,27 +30,21 @@ function onControlEdit(e) {
   else if (label.indexOf('gemini') !== -1) fn = runAll;
 
   if (!fn) {
-    sheet.getRange(rowNo, e.range.getColumn()).setValue(false);
-    sheet.getRange(rowNo, statusCol + 1).setValue('Unknown CONTROL row');
+    e.range.setValue(false);
+    statusCell.setValue('Unknown CONTROL row');
     return;
   }
 
   var props = PropertiesService.getScriptProperties();
-  var statusCell = null;
-  if (statusCol < lastCol) {
-    statusCell = sheet.getRange(rowNo, statusCol + 1);
-    props.setProperty('SFA_STATUS_CELL', JSON.stringify({
-      sheet: sheet.getName(),
-      row: rowNo,
-      col: statusCol + 1,
-      t: new Date().getTime()
-    }));
-  } else {
-    props.deleteProperty('SFA_STATUS_CELL');
-  }
+  props.setProperty('SFA_STATUS_CELL', JSON.stringify({
+    sheet: sheet.getName(),
+    row: rowNo,
+    col: 3,
+    t: new Date().getTime()
+  }));
 
   function setStatus(t) {
-    if (statusCell) statusCell.setValue(String(t).slice(0, 200));
+    statusCell.setValue(String(t).slice(0, 200));
     SpreadsheetApp.flush();
   }
 
@@ -138,6 +119,44 @@ function installControlTrigger() {
     .onEdit()
     .create();
   Logger.log('Trigger installed.');
+}
+
+
+// Creates the CONTROL tab if it does not exist, then connects its checkboxes.
+// Safe to run more than once: an existing CONTROL tab is never cleared or overwritten.
+function setupControlSheet() {
+  var ss = SpreadsheetApp.openById(NEW_ID);
+  var sheet = ss.getSheetByName(CONTROL_SHEET);
+  var created = false;
+
+  if (!sheet) {
+    sheet = ss.insertSheet(CONTROL_SHEET);
+    created = true;
+    var rows = [
+      ['WORKFLOW', 'RUN', 'STATUS'],
+      ['Gemini workflow', false, 'Ready'],
+      ['Gemini workflow NO IMPORT', false, 'Ready'],
+      ['Manual update', false, 'Ready']
+    ];
+    sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+    sheet.getRange(2, 2, 3, 1).insertCheckboxes();
+    sheet.getRange(1, 1, 1, 3).setFontWeight('bold').setBackground('#202124').setFontColor('#ffffff');
+    sheet.getRange(2, 1, 3, 3).setVerticalAlignment('middle');
+    sheet.setFrozenRows(1);
+    sheet.setColumnWidth(1, 260);
+    sheet.setColumnWidth(2, 80);
+    sheet.setColumnWidth(3, 360);
+    sheet.getRange(2, 2, 3, 1).setHorizontalAlignment('center');
+    sheet.getRange(1, 1, 4, 3).setWrap(true);
+  }
+
+  installControlTrigger();
+  var message = created
+    ? 'CONTROL tab created and checkbox trigger installed.'
+    : 'CONTROL tab already exists; its contents were left unchanged. Checkbox trigger installed.';
+  Logger.log(message);
+  try { ss.toast(message, 'SF ESPORTS ARENA', 8); } catch (e) {}
+  return message;
 }
 
 // ----------------------------------------------------
