@@ -68,6 +68,7 @@ const MATCH_FOLDER_IDS = [
                                                                                     .addItem('Run MATCH 2 (imports teams first)', 'runMatch2')
                                                                                           .addItem('Run ALL matches (imports teams first)', 'runAll')
                                                                                                 .addItem('Manual update (recalculate + slide + PDF)', 'runManualUpdate')
+        .addItem('Open direct screenshot upload panel', 'openMatchUploadPanel')
                                                                                                       .addItem('Import teams now (fills TEAM DATABASE)', 'importTeamsNow')
                                                                                                             .addItem('Install 1-minute Drive auto-scan', 'installDriveWatchTrigger')
                                                                                                                   .addItem('Scan new Drive screenshots now', 'scanNewMatchScreenshots')
@@ -361,3 +362,130 @@ jobSaved = true;
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    // END OF main.gs  (part 1 of 2)  - the next file is import.gs
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    // ============================================================
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    
+
+// ----------------------------------------------------
+// DIRECT MATCH SCREENSHOT UPLOAD
+// Two image slots per match; process each match independently.
+// The final button rebuilds the combined POINT TABLE.
+// ----------------------------------------------------
+function openMatchUploadPanel() {
+  var html = HtmlService.createHtmlOutput(`
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body{font:14px Arial,sans-serif;padding:14px;color:#202124}
+  h2{font-size:18px;margin:0 0 8px}
+  p{color:#5f6368;line-height:1.4}
+  .match{border:1px solid #dadce0;border-radius:10px;padding:12px;margin:14px 0}
+  .match h3{margin:0 0 10px;font-size:16px}
+  label{display:block;margin:10px 0 5px;font-weight:600}
+  input[type=file]{width:100%;font-size:13px}
+  .check{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:700}
+  .check input{width:18px;height:18px}
+  .status{font-size:12px;color:#5f6368;margin-top:8px;min-height:18px}
+  button{width:100%;border:0;border-radius:8px;padding:12px;background:#c62828;color:white;font-weight:700;margin-top:12px}
+  button:disabled{opacity:.5}
+  .final{background:#202124;margin-top:18px}
+  .note{font-size:12px}
+</style>
+</head>
+<body>
+<h2>SF Esports Arena — Match Upload</h2>
+<p>Select one or two scoreboard screenshots for each match. Tick that match's checkbox to extract the visible scoreboard data into MATCH INPUT.</p>
+<div class="match">
+  <h3>Match 1</h3>
+  <label for="m1a">Screenshot 1 (required)</label><input id="m1a" type="file" accept="image/*">
+  <label for="m1b">Screenshot 2 (optional)</label><input id="m1b" type="file" accept="image/*">
+  <label class="check"><input id="m1go" type="checkbox" onchange="processMatch(1)"> Process Match 1</label>
+  <div id="m1status" class="status">Waiting for screenshots.</div>
+</div>
+<div class="match">
+  <h3>Match 2</h3>
+  <label for="m2a">Screenshot 1 (required)</label><input id="m2a" type="file" accept="image/*">
+  <label for="m2b">Screenshot 2 (optional)</label><input id="m2b" type="file" accept="image/*">
+  <label class="check"><input id="m2go" type="checkbox" onchange="processMatch(2)"> Process Match 2</label>
+  <div id="m2status" class="status">Waiting for screenshots.</div>
+</div>
+<button id="finalBtn" class="final" onclick="generateFinal()">Generate Final Point Table</button>
+<div id="finalStatus" class="status"></div>
+<p class="note">Processing one match replaces that match's previous rows in MATCH INPUT. The final button combines all processed match rows and updates POINT TABLE, slide and PDF.</p>
+<script>
+function setStatus(id,msg){document.getElementById(id).textContent=msg;}
+function setMatchBusy(match,busy){document.getElementById('m'+match+'go').disabled=busy;document.getElementById('m'+match+'a').disabled=busy;document.getElementById('m'+match+'b').disabled=busy;}
+function filePayload(file){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    reader.onload=function(){var s=String(reader.result||'');resolve({name:file.name,mime:file.type||'image/jpeg',data:s.split(',')[1]||''});};
+    reader.onerror=function(){reject(new Error('Could not read '+file.name));};
+    reader.readAsDataURL(file);
+  });
+}
+async function processMatch(match){
+  var prefix='m'+match, check=document.getElementById(prefix+'go');
+  if(!check.checked)return;
+  var files=[document.getElementById(prefix+'a').files[0],document.getElementById(prefix+'b').files[0]].filter(Boolean);
+  if(!files.length){check.checked=false;setStatus(prefix+'status','Choose at least one screenshot first.');return;}
+  if(files.length>2){check.checked=false;setStatus(prefix+'status','Maximum two screenshots.');return;}
+  setMatchBusy(match,true);setStatus(prefix+'status','Uploading images to the extraction process…');
+  try{
+    var payloads=await Promise.all(files.map(filePayload));
+    setStatus(prefix+'status','AI is reading Match '+match+'…');
+    google.script.run.withSuccessHandler(function(result){
+      setStatus(prefix+'status',result||'Match '+match+' saved to MATCH INPUT.');
+      check.checked=false;setMatchBusy(match,false);
+    }).withFailureHandler(function(error){
+      setStatus(prefix+'status','Error: '+(error&&error.message?error.message:error));
+      check.checked=false;setMatchBusy(match,false);
+    }).processUploadedMatch(match,payloads);
+  }catch(e){setStatus(prefix+'status','Error: '+e.message);check.checked=false;setMatchBusy(match,false);}
+}
+function generateFinal(){
+  var b=document.getElementById('finalBtn');b.disabled=true;setStatus('finalStatus','Calculating both matches and updating POINT TABLE…');
+  google.script.run.withSuccessHandler(function(result){
+    setStatus('finalStatus',result||'Final point table updated.');b.disabled=false;
+  }).withFailureHandler(function(error){
+    setStatus('finalStatus','Error: '+(error&&error.message?error.message:error));b.disabled=false;
+  }).generateFinalPointTableFromUploads();
+}
+</script>
+</body>
+</html>`).setTitle('Match Screenshot Upload');
+  SpreadsheetApp.getUi().showSidebar(html);
+}
+
+function processUploadedMatch(matchNo, uploadedFiles) {
+  matchNo = Number(matchNo);
+  if (matchNo !== 1 && matchNo !== 2) throw new Error('Only Match 1 and Match 2 are supported.');
+  if (!Array.isArray(uploadedFiles) || uploadedFiles.length < 1 || uploadedFiles.length > 2) {
+    throw new Error('Select one or two screenshots for Match ' + matchNo + '.');
+  }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) throw new Error('Another point-table job is running. Wait and try again.');
+  try {
+    if (!teamsInDatabase_()) throw new Error('TEAM DATABASE is empty. Add/import teams before processing screenshots.');
+    SCRIPT_START_ = Date.now();
+    var images = uploadedFiles.map(function(file) {
+      if (!file || !/^image\//i.test(String(file.mime || ''))) throw new Error('Only image files are accepted.');
+      if (!file.data || String(file.data).length > 12000000) throw new Error('An image is empty or too large. Use a smaller screenshot.');
+      return { mime: String(file.mime), data: String(file.data) };
+    });
+    var extracted = extractUploadedImages_(images);
+    var rows = buildMatchRows(matchNo, extracted);
+    if (!rows.length) throw new Error('AI did not find any usable scoreboard rows. Check the screenshots and try again.');
+    writeMatchRows_(matchNo, rows);
+    SpreadsheetApp.flush();
+    var needsReview = rows.filter(function(row) { return row[10] !== 'OK'; }).length;
+    var msg = 'Match ' + matchNo + ': ' + rows.length + ' scoreboard rows saved to MATCH INPUT. Rows to review: ' + needsReview + '.';
+    toast_(msg);
+    return msg;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function generateFinalPointTableFromUploads() {
+  var result = processFinalPointTable();
+  return 'Final POINT TABLE generated. ' + (result && result.getName ? 'PDF: ' + result.getName() : '');
+}
