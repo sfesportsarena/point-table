@@ -43,3 +43,10 @@ Installation baselines the images already in the folders, so historical screensh
 - Branch: `main`
 - Apps Script source directory: `src/`
 - Deployment: GitHub Actions → **Deploy to Google Apps Script**. The workflow is manual and requires typing `DEPLOY`; it syntax-checks the source and validates the original Apps Script project ID before pushing.
+
+
+## Direct screenshot upload
+
+The spreadsheet menu includes **SF ESPORTS ARENA → Open direct screenshot upload panel**. Select one required screenshot and one optional second screenshot for each match, then tick that match's Process checkbox. The AI reads the selected images directly from the upload request (no manual Drive-folder upload), and the extracted placement/player/kills rows are saved to MATCH INPUT. After processing the required matches, click **Generate Final Point Table** to recalculate and update POINT TABLE, slide and PDF.
+
+Direct upload replaces only the selected match's existing MATCH INPUT rows. Team matching and scoring remain spreadsheet-side. The Drive-folder workflow remains available as a separate backup. The upload panel is an Apps Script sidebar and is intended for the Google Sheets web interface; the native Sheets mobile app may not display Apps Script sidebars.
