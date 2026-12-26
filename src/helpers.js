@@ -455,3 +455,26 @@ function clean(s) {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            // THIS IS THE END OF helpers.gs (FILE 1 OF 2)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            // ============================================================
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+
+// Reads image data supplied directly by the spreadsheet upload panel.
+// Keeps the same Gemini-first, OpenAI-fallback extraction path as Drive uploads.
+function extractUploadedImages_(imgs) {
+  if (!imgs || !imgs.length || imgs.length > 2) throw new Error('Provide one or two screenshot images.');
+  var geminiError = '';
+  try {
+    return geminiExtract_(imgs);
+  } catch (e) {
+    geminiError = String(e.message || e);
+    Logger.log('Gemini failed for direct upload, switching to OpenAI: ' + geminiError);
+  }
+  if (!hasOpenAiKey_()) {
+    throw new Error('GEMINI_BUSY: Gemini failed (' + geminiError.slice(0, 180) + ') and OPENAI_API_KEY is not set.');
+  }
+  try {
+    var result = openAiExtract_(imgs);
+    Logger.log('OpenAI backup worked for direct screenshot upload.');
+    return result;
+  } catch (e2) {
+    throw new Error('GEMINI_BUSY: Gemini: ' + geminiError.slice(0, 120) + ' | OpenAI: ' + String(e2.message || e2).slice(0, 120));
+  }
+}
