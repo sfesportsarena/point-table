@@ -80,6 +80,12 @@ const MATCH_FOLDER_IDS = [
                                                                                                                                     .addItem('Test Gemini models (find the fastest working)', 'testGemini')
                                                                                                                                           .addItem('List active Gemini models', 'listActiveGeminiModels')
                                                                                                                                                 .addToUi();
+                                      // Ensure separate Match 1 / Match 2 controls appear
+                                      // automatically when the spreadsheet is opened.
+                                      try {
+                                        var controlSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONTROL_SHEET);
+                                        if (controlSheet) ensureMatchScanControls_(controlSheet);
+                                      } catch (setupError) { Logger.log('CONTROL setup on open: ' + setupError); }
                                                                                                                                                   } catch (e) {}
                                                                                                                                                   }
 
