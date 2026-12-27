@@ -45,6 +45,16 @@ Installation baselines the images already in the folders, so historical screensh
 - Deployment: GitHub Actions → **Deploy to Google Apps Script**. The workflow is manual and requires typing `DEPLOY`; it syntax-checks the source and validates the original Apps Script project ID before pushing.
 
 
+## CONTROL tab — separate match scanning
+
+Run **Setup CONTROL sheet** from the spreadsheet menu once (or again after updating the script). It preserves existing controls and adds four checkbox actions:
+- **Run Match 1 - Drive screenshots**: scans and processes only the Match 1 folder.
+- **Run Match 2 - Drive screenshots**: scans and processes only the Match 2 folder.
+- **Install 1-minute Drive auto-scan**: installs the recurring watcher for both folders.
+- **Scan new Drive screenshots now**: checks both folders for new or edited images.
+
+The Match 1 and Match 2 actions use the existing team-import workflow and save extracted rows to their respective match sections in `MATCH INPUT`. Existing CONTROL rows and results are not cleared.
+
 ## Direct screenshot upload
 
 The spreadsheet menu includes **SF ESPORTS ARENA → Open direct screenshot upload panel**. Select one required screenshot and one optional second screenshot for each match, then tick that match's Process checkbox. The AI reads the selected images directly from the upload request (no manual Drive-folder upload), and the extracted placement/player/kills rows are saved to MATCH INPUT. After processing the required matches, click **Generate Final Point Table** to recalculate and update POINT TABLE, slide and PDF.
