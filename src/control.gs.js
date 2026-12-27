@@ -16,9 +16,23 @@ function onControlEdit(e) {
   } catch (ignore) {
     checked = e.range.getValue() === true || String(e.value || '').toUpperCase() === 'TRUE';
   }
+  var rowNo = e.range.getRow();
+  var labelForStop = String(sheet.getRange(rowNo, 1).getValue() || '').trim().toLowerCase();
+  if (e.range.getColumn() === 2 && labelForStop === 'stop scanning') {
+    var stopProps = PropertiesService.getScriptProperties();
+    if (checked) {
+      var stopMessage = stopScanningNow_();
+      sheet.getRange(rowNo, 3).setValue(stopMessage);
+    } else {
+      stopProps.deleteProperty('SFA_STOP_SCAN_REQUESTED');
+      sheet.getRange(rowNo, 3).setValue('Scanning enabled');
+    }
+    SpreadsheetApp.flush();
+    return;
+  }
   if (!checked) return;
 
-  var rowNo = e.range.getRow();
+  
   var lastCol = Math.max(sheet.getLastColumn(), 3);
   var row = sheet.getRange(rowNo, 1, 1, lastCol).getValues()[0];
   var label = String(row[0] || '').trim().toLowerCase();
@@ -172,18 +186,20 @@ function setupControlSheet() {
 
 // Adds separate Drive screenshot controls without disturbing existing rows.
 function ensureMatchScanControls_(sheet) {
-  // A Sheets cell cannot open the device's native file picker. Make the
-  // supported sidebar upload route visible directly on this CONTROL tab.
-  if (!String(sheet.getRange('A6').getValue() || '').trim() &&
-      !String(sheet.getRange('A7').getValue() || '').trim()) {
-    sheet.getRange('A6:C6').merge();
-    sheet.getRange('A6').setValue('4. DIRECT SCREENSHOT UPLOAD');
-    sheet.getRange('A6:C6').setFontWeight('bold').setBackground('#202124').setFontColor('#ffffff');
-    sheet.getRange('A7').setValue('Upload Match 1 / Match 2 images');
-    sheet.getRange('C7').setValue('SF ESPORTS ARENA menu → Open direct screenshot upload panel');
-    sheet.getRange('A7:C7').setVerticalAlignment('middle').setWrap(true);
-    sheet.setRowHeight(7, 38);
-  }
+  // Remove the retired direct-upload section from the CONTROL tab.
+  sheet.getRange('A6:C7').breakApart();
+  sheet.getRange('A6:C7').clearContent().clearFormat();
+
+  // Dedicated emergency stop checkbox. It stays checked until manually unticked.
+  sheet.getRange('A8').setValue('STOP SCANNING');
+  sheet.getRange('B8').insertCheckboxes();
+  if (sheet.getRange('B8').getValue() !== true) sheet.getRange('B8').setValue(false);
+  if (!String(sheet.getRange('C8').getValue() || '').trim()) sheet.getRange('C8').setValue('Scanning enabled');
+  sheet.getRange('A8:C8').setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange('A8').setFontWeight('bold').setFontColor('#b00020');
+  sheet.getRange('B8').setHorizontalAlignment('center');
+  sheet.setRowHeight(8, 32);
+
   // Clear the stale message produced by the older handler in the user's sheet.
   var lastRow = sheet.getLastRow();
   if (lastRow > 0) {
