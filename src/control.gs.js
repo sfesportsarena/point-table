@@ -172,6 +172,18 @@ function setupControlSheet() {
 
 // Adds separate Drive screenshot controls without disturbing existing rows.
 function ensureMatchScanControls_(sheet) {
+  // A Sheets cell cannot open the device's native file picker. Make the
+  // supported sidebar upload route visible directly on this CONTROL tab.
+  if (!String(sheet.getRange('A6').getValue() || '').trim() &&
+      !String(sheet.getRange('A7').getValue() || '').trim()) {
+    sheet.getRange('A6:C6').merge();
+    sheet.getRange('A6').setValue('4. DIRECT SCREENSHOT UPLOAD');
+    sheet.getRange('A6:C6').setFontWeight('bold').setBackground('#202124').setFontColor('#ffffff');
+    sheet.getRange('A7').setValue('Upload Match 1 / Match 2 images');
+    sheet.getRange('C7').setValue('SF ESPORTS ARENA menu → Open direct screenshot upload panel');
+    sheet.getRange('A7:C7').setVerticalAlignment('middle').setWrap(true);
+    sheet.setRowHeight(7, 38);
+  }
   // Clear the stale message produced by the older handler in the user's sheet.
   var lastRow = sheet.getLastRow();
   if (lastRow > 0) {
