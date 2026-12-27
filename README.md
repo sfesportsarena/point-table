@@ -55,8 +55,6 @@ Run **Setup CONTROL sheet** from the spreadsheet menu once (or again after updat
 
 The Match 1 and Match 2 actions use the existing team-import workflow and save extracted rows to their respective match sections in `MATCH INPUT`. Existing CONTROL rows and results are not cleared.
 
-## Direct screenshot upload
+## Stop scanning
 
-The spreadsheet menu includes **SF ESPORTS ARENA → Open direct screenshot upload panel**. Select one required screenshot and one optional second screenshot for each match, then tick that match's Process checkbox. The AI reads the selected images directly from the upload request (no manual Drive-folder upload), and the extracted placement/player/kills rows are saved to MATCH INPUT. After processing the required matches, click **Generate Final Point Table** to recalculate and update POINT TABLE, slide and PDF.
-
-Direct upload replaces only the selected match's existing MATCH INPUT rows. Team matching and scoring remain spreadsheet-side. The Drive-folder workflow remains available as a separate backup. The upload panel is available as an Apps Script sidebar in the Sheets web interface and also has a `doGet()` entry point for a private web-app deployment. For phone-gallery uploads, deploy it as a web app with **Execute as: Me** and **Who has access: Only myself**, then open that deployment URL on the phone while signed into the same Google account. The native Sheets mobile app may not display Apps Script sidebars.
+The CONTROL tab includes a dedicated **STOP SCANNING** checkbox. Tick it to stop scheduling further screenshot reads and remove pending continuation triggers. If Gemini is already processing a screenshot, that one API request must return before the script can stop; completed screenshot results are retained. Untick the checkbox to allow new scans again. Direct screenshot upload/sidebar/web-app functionality has been removed; screenshots are processed from the configured Google Drive folders.
