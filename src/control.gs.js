@@ -24,14 +24,22 @@ function onControlEdit(e) {
   var label = String(row[0] || '').trim().toLowerCase();
   var statusCell = sheet.getRange(rowNo, 3);
 
+  // CONTROL actions are checkbox-driven from column B only.
+  if (e.range.getColumn() !== 2) return;
+
   var fn = null;
   if (/no ?import|without import/.test(label)) fn = runAllNoImport;
   else if (label.indexOf('manual') !== -1) fn = runManualUpdate;
   else if (label.indexOf('gemini') !== -1) fn = runAll;
+  else if (/run match 1.*(drive|screenshot)|match 1.*scan/.test(label)) fn = runMatch1;
+  else if (/run match 2.*(drive|screenshot)|match 2.*scan/.test(label)) fn = runMatch2;
+  else if (/install.*drive.*auto.?scan/.test(label)) fn = installDriveWatchTrigger;
+  else if (/scan new.*drive.*screenshot/.test(label)) fn = scanNewMatchScreenshots;
 
   if (!fn) {
+    // Ignore decorative headings or legacy checkboxes; never write an error
+    // into the user's CONTROL sheet for a row that is not an action.
     e.range.setValue(false);
-    statusCell.setValue('Unknown CONTROL row');
     return;
   }
 
@@ -150,6 +158,7 @@ function setupControlSheet() {
     sheet.getRange(1, 1, 4, 3).setWrap(true);
   }
 
+  ensureMatchScanControls_(sheet);
   installControlTrigger();
   var message = created
     ? 'CONTROL tab created and checkbox trigger installed.'
@@ -160,6 +169,39 @@ function setupControlSheet() {
 }
 
 // ----------------------------------------------------
+
+// Adds separate Drive screenshot controls without disturbing existing rows.
+function ensureMatchScanControls_(sheet) {
+  var existing = sheet.getDataRange().getValues().map(function(row) {
+    return String(row[0] || '').trim().toLowerCase();
+  });
+  var actions = [
+    'Run Match 1 - Drive screenshots',
+    'Run Match 2 - Drive screenshots',
+    'Install 1-minute Drive auto-scan',
+    'Scan new Drive screenshots now'
+  ];
+  var missing = actions.filter(function(label) {
+    return existing.indexOf(label.toLowerCase()) === -1;
+  });
+  if (!missing.length) return;
+
+  var start = Math.max(sheet.getLastRow() + 2, 17);
+  sheet.getRange(start, 1, 1, 3).merge();
+  sheet.getRange(start, 1).setValue('5. SEPARATE MATCH SCREENSHOT SCANNING');
+  sheet.getRange(start, 1, 1, 3)
+    .setFontWeight('bold').setBackground('#202124').setFontColor('#ffffff');
+
+  var rows = missing.map(function(label) { return [label, false, 'Ready']; });
+  sheet.getRange(start + 1, 1, rows.length, 3).setValues(rows);
+  sheet.getRange(start + 1, 2, rows.length, 1).insertCheckboxes();
+  sheet.getRange(start + 1, 1, rows.length, 3).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(start + 1, 2, rows.length, 1).setHorizontalAlignment('center');
+  sheet.setColumnWidth(1, Math.max(sheet.getColumnWidth(1), 300));
+  sheet.setColumnWidth(2, Math.max(sheet.getColumnWidth(2), 80));
+  sheet.setColumnWidth(3, Math.max(sheet.getColumnWidth(3), 360));
+}
+
 // DRIVE AUTO-SCAN
 // Polls Match 1 / Match 2 folders once per minute.
 // AI reads the screenshots; MATCH INPUT and the sheet
