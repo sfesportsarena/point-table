@@ -172,6 +172,17 @@ function setupControlSheet() {
 
 // Adds separate Drive screenshot controls without disturbing existing rows.
 function ensureMatchScanControls_(sheet) {
+  // Clear the stale message produced by the older handler in the user's sheet.
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 0) {
+    var statusValues = sheet.getRange(1, 3, lastRow, 1).getValues();
+    statusValues.forEach(function(row, index) {
+      if (String(row[0] || '').trim() === 'Unknown CONTROL row') {
+        sheet.getRange(index + 1, 3).setValue('Ready');
+      }
+    });
+  }
+
   var existing = sheet.getDataRange().getValues().map(function(row) {
     return String(row[0] || '').trim().toLowerCase();
   });
