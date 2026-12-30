@@ -506,7 +506,7 @@ function toast_(msg) {
 }
 
 // Assign THIS function to your sheet button.
-// Builds the ranking, updates the slide, saves BOTH exports, then posts the PNG.
+// Builds the ranking, updates the slide, and saves PNG + PDF to the watched Drive folder.
 function processFinalPointTable() {
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(5000)) {
@@ -552,8 +552,8 @@ function processFinalPointTable() {
 
 // END OF slides.gs
 
-// Manual recovery: send the newest valid PNG already saved in the configured
-// final Drive folder. This deliberately does NOT rebuild points or export files.
+// Manual recovery: create a fresh PNG file event in the watched Drive folder.
+// The external Drive automation handles the Discord post; this does not call a webhook.
 function sendLatestPointTableToDiscord() {
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(5000)) throw new Error('Another point-table task is running. Try again shortly.');
