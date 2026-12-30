@@ -611,17 +611,29 @@ function processFinalPointTable() {
 
         toast_('Exporting high-resolution PNG...');
         var pngFile = savePointTableAsPNG(stamp);
+
+        // Try automatic Discord delivery immediately after the PNG is verified
+        // and saved. A Discord failure must not prevent the PDF backup export.
+        var discordStatus = '';
+        var discordError = '';
+        toast_('Posting PNG leaderboard to Discord...');
+        try {
+            discordStatus = postPointTableToDiscord_(pngFile, ss);
+        } catch (sendError) {
+            discordError = String(sendError.message || sendError);
+            Logger.log('Automatic Discord delivery failed; use MANUAL DISCORD RECOVERY: ' + discordError);
+        }
+
         toast_('Exporting high-quality PDF...');
         var pdfFile = savePointTableAsPDF(stamp);
-
-        toast_('Posting PNG leaderboard to Discord...');
-        var discordStatus = postPointTableToDiscord_(pngFile, ss);
-        var summary = 'Done! PNG + PDF saved in ' + FINAL_FOLDER_NAME + '. ' +
-            discordStatus + ' Rows needing a check: ' + bad +
+        var summary = 'PNG + PDF saved in ' + FINAL_FOLDER_NAME + '. ' +
+            (discordStatus || ('Discord delivery FAILED: ' + discordError)) +
+            ' Rows needing a check: ' + bad +
             ' (red rows in MATCH RESULTS). ' + LOGO_INFO_;
         toast_(summary);
         Logger.log('Final PNG: ' + pngFile.getUrl());
         Logger.log('Final PDF: ' + pdfFile.getUrl());
+        if (discordError) throw new Error('Point table and PNG/PDF saved, but automatic Discord delivery failed. Use MANUAL DISCORD RECOVERY. ' + discordError);
         return pdfFile;
     } catch (e) {
         toast_('FINAL BUILD FAILED: ' + String(e.message || e).slice(0, 170));
