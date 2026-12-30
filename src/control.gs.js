@@ -155,8 +155,7 @@ function setupAllSystems() {
   var props = PropertiesService.getScriptProperties();
   var requiredProps = [
  ['GROK_API', 'Groq Vision API key'],
- ['GEMINI_API_KEY', 'Gemini fallback API key'],
- ['DC_WEBHOOK', 'Discord webhook']
+ ['GEMINI_API_KEY', 'Gemini fallback API key']
  ];
   requiredProps.forEach(function (item) {
     report.push(item[1] + ': ' + (String(props.getProperty(item[0]) || '').trim() ? 'configured' : 'MISSING in Script Properties'));
