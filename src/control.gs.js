@@ -133,15 +133,17 @@ function addNoImportRow() {
 // Run once to connect the CONTROL checkboxes to this script.
 function installControlTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'onControlEdit') {
+    var handler = t.getHandlerFunction();
+    if (handler === 'onControlEdit' || handler === 'scanNewMatchScreenshots') {
       ScriptApp.deleteTrigger(t);
     }
   });
+  PropertiesService.getScriptProperties().deleteProperty('SFA_DRIVE_WATCH_INSTALLED');
   ScriptApp.newTrigger('onControlEdit')
     .forSpreadsheet(NEW_ID)
     .onEdit()
     .create();
-  Logger.log('Trigger installed.');
+  Logger.log('Control edit trigger installed; automatic Drive polling removed.');
 }
 
 
@@ -218,9 +220,7 @@ function ensureMatchScanControls_(sheet) {
   var actions = [
     'Run Match 1 - Drive screenshots',
     'Run Match 2 - Drive screenshots',
-    'Build final point table from MATCH INPUT',
-    'Install 1-minute Drive auto-scan',
-    'Scan new Drive screenshots now'
+    'Build final point table from MATCH INPUT'
   ];
   var missing = actions.filter(function(label) {
     return existing.indexOf(label.toLowerCase()) === -1;
