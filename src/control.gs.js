@@ -42,7 +42,8 @@ function onControlEdit(e) {
   if (e.range.getColumn() !== 2) return;
 
   var fn = null;
-  if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
+  if (/setup.*repair.*all systems|setup all systems/.test(label)) fn = setupAllSystems;
+  else if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
   else if (/run match 1.*(drive|screenshot)|match 1.*scan/.test(label)) fn = runMatch1;
   else if (/run match 2.*(drive|screenshot)|match 2.*scan/.test(label)) fn = runMatch2;
 
@@ -142,6 +143,50 @@ function installControlTrigger() {
 }
 
 
+// One-click repair/setup for the complete point-table workflow.
+// Safe to run repeatedly: repairs CONTROL controls and the edit trigger,
+// then checks required files and Script Properties without exposing secrets.
+function setupAllSystems() {
+  var report = [];
+  setupControlSheet();
+  report.push('CONTROL tab and checkbox trigger repaired');
+
+  var props = PropertiesService.getScriptProperties();
+  var requiredProps = [
+    ['GEMINI_API_KEY', 'Gemini API key'],
+    ['DC_WEBHOOK', 'Discord webhook']
+  ];
+  requiredProps.forEach(function (item) {
+    report.push(item[1] + ': ' + (String(props.getProperty(item[0]) || '').trim() ? 'configured' : 'MISSING in Script Properties'));
+  });
+
+  var ss = SpreadsheetApp.openById(NEW_ID);
+  ['TEAM DATABASE', 'MATCH INPUT', 'MATCH RESULTS', 'POINT TABLE'].forEach(function (name) {
+    report.push('Sheet "' + name + '": ' + (ss.getSheetByName(name) ? 'OK' : 'MISSING'));
+  });
+
+  MATCH_FOLDER_IDS.forEach(function (id, index) {
+    try {
+      var folder = DriveApp.getFolderById(id);
+      report.push('Match ' + (index + 1) + ' screenshot folder: ' + folder.getName() + ' (OK)');
+    } catch (err) {
+      report.push('Match ' + (index + 1) + ' screenshot folder: ACCESS ERROR');
+    }
+  });
+
+  try {
+    var slide = SlidesApp.openById(SLIDES_ID);
+    report.push('Point-table slide: ' + slide.getName() + ' (OK)');
+  } catch (err) {
+    report.push('Point-table slide: ACCESS ERROR');
+  }
+
+  var summary = report.join(' | ');
+  try { ss.toast(summary, 'SF ESPORTS ARENA - SYSTEM CHECK', 15); } catch (ignore) {}
+  Logger.log(summary);
+  return summary;
+}
+
 // Creates the CONTROL tab if it does not exist, then connects its checkboxes.
 // Safe to run more than once: an existing CONTROL tab is never cleared or overwritten.
 function setupControlSheet() {
@@ -171,6 +216,7 @@ function setupControlSheet() {
   }
 
   ensureMatchScanControls_(sheet);
+  ensureSetupAllSystemsControl_(sheet);
   installControlTrigger();
   var message = created
     ? 'CONTROL tab created and checkbox trigger installed.'
@@ -236,6 +282,31 @@ function ensureMatchScanControls_(sheet) {
   sheet.setColumnWidth(1, Math.max(sheet.getColumnWidth(1), 300));
   sheet.setColumnWidth(2, Math.max(sheet.getColumnWidth(2), 80));
   sheet.setColumnWidth(3, Math.max(sheet.getColumnWidth(3), 360));
+}
+
+// Adds the one-click system repair action to CONTROL without disturbing other rows.
+function ensureSetupAllSystemsControl_(sheet) {
+  var last = Math.max(sheet.getLastRow(), 1);
+  var labels = sheet.getRange(1, 1, last, 1).getDisplayValues();
+  var rowNo = -1;
+  for (var i = 0; i < labels.length; i++) {
+    if (/setup.*repair.*all systems|setup all systems/i.test(String(labels[i][0] || ''))) {
+      rowNo = i + 1;
+      break;
+    }
+  }
+  if (rowNo === -1) {
+    rowNo = 5;
+    sheet.insertRowBefore(rowNo);
+  }
+  sheet.getRange(rowNo, 1).setValue('SETUP / REPAIR ALL SYSTEMS');
+  sheet.getRange(rowNo, 2).insertCheckboxes();
+  if (sheet.getRange(rowNo, 2).getValue() !== true) sheet.getRange(rowNo, 2).setValue(false);
+  if (!String(sheet.getRange(rowNo, 3).getValue() || '').trim()) sheet.getRange(rowNo, 3).setValue('Tick once to repair CONTROL and check all integrations');
+  sheet.getRange(rowNo, 1, 1, 3).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(rowNo, 1).setFontWeight('bold').setFontColor('#0b8043');
+  sheet.getRange(rowNo, 2).setHorizontalAlignment('center');
+  sheet.setRowHeight(rowNo, 34);
 }
 
 // DRIVE AUTO-SCAN
