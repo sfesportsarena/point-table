@@ -44,7 +44,6 @@ function onControlEdit(e) {
   var fn = null;
   if (/no ?import|without import/.test(label)) fn = runAllNoImport;
   else if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
-  else if (label.indexOf('manual') !== -1) fn = runManualUpdate;
   else if (label.indexOf('gemini') !== -1) fn = runAll;
   else if (/run match 1.*(drive|screenshot)|match 1.*scan/.test(label)) fn = runMatch1;
   else if (/run match 2.*(drive|screenshot)|match 2.*scan/.test(label)) fn = runMatch2;
