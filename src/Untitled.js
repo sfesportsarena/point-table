@@ -57,7 +57,8 @@ const MATCH_FOLDER_IDS = [
                                       try {
                                           SpreadsheetApp.getUi()
                                                 .createMenu('SF ESPORTS ARENA')
-                                                                                                                                                                                                  .addItem('Setup CONTROL sheet', 'setupControlSheet')
+                                                                                                                                                                                                  .addItem('SETUP / REPAIR ALL SYSTEMS', 'setupAllSystems')
+                                                .addItem('Setup CONTROL sheet only', 'setupControlSheet')
                                                                                                             .addItem('Import teams now (fills TEAM DATABASE)', 'importTeamsNow')
                                                                                                             .addSeparator()
                                                                                                                   .addItem('Resume stopped job (keeps screenshots already read)', 'resumeJob')
