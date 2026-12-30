@@ -437,46 +437,45 @@ function savePointTableAsPDF(stamp) {
 // PNG of the point table (slide 1), saved next to the PDF with the same name.
 // This is the largest picture Google gives for a slide. The PDF stays the sharpest version.
 // Export slide 1 through the Slides REST API. LARGE is Google's maximum thumbnail size.
+// Export the first slide directly from Google Slides without calling the Slides API.
 function savePointTableAsPNG(stamp) {
     var presentation = SlidesApp.openById(SLIDES_ID);
     var slides = presentation.getSlides();
     if (!slides.length) throw new Error('PNG export failed: no slide found.');
 
     var pageId = slides[0].getObjectId();
-    var thumbnailUrl = 'https://slides.googleapis.com/v1/presentations/' +
-        encodeURIComponent(SLIDES_ID) + '/pages/' + encodeURIComponent(pageId) +
-        '/thumbnail?thumbnailProperties.mimeType=PNG&thumbnailProperties.thumbnailSize=LARGE';
-    var thumbnailResponse = UrlFetchApp.fetch(thumbnailUrl, {
+    var exportUrl = 'https://docs.google.com/presentation/d/' +
+        encodeURIComponent(SLIDES_ID) + '/export/png?id=' +
+        encodeURIComponent(SLIDES_ID) + '&pageid=' + encodeURIComponent(pageId);
+
+    var response = UrlFetchApp.fetch(exportUrl, {
         method: 'get',
         headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-        muteHttpExceptions: true
+        muteHttpExceptions: true,
+        followRedirects: true
     });
-    if (thumbnailResponse.getResponseCode() !== 200) {
-        throw new Error('Slides thumbnail API failed (' + thumbnailResponse.getResponseCode() +
-            '): ' + thumbnailResponse.getContentText().slice(0, 220));
+    if (response.getResponseCode() !== 200) {
+        throw new Error('Google Slides PNG export failed (' + response.getResponseCode() +
+            '): ' + response.getContentText().slice(0, 220));
     }
-    var thumbnail = JSON.parse(thumbnailResponse.getContentText());
-    if (!thumbnail || !thumbnail.contentUrl) throw new Error('Slides thumbnail API did not return a PNG content URL.');
 
-    var imageResponse = UrlFetchApp.fetch(thumbnail.contentUrl, { muteHttpExceptions: true });
-    if (imageResponse.getResponseCode() !== 200) {
-        throw new Error('PNG image download failed (' + imageResponse.getResponseCode() +
-            '): ' + imageResponse.getContentText().slice(0, 180));
-    }
-    var blob = imageResponse.getBlob();
+    var blob = response.getBlob();
     var bytes = blob.getBytes();
     var signature = bytes.slice(0, 8).map(function (b) {
         var hex = (b < 0 ? b + 256 : b).toString(16);
         return hex.length === 1 ? '0' + hex : hex;
     }).join('');
-    if (signature !== '89504e470d0a1a0a') throw new Error('Downloaded slide image is not a valid PNG file.');
+    if (signature !== '89504e470d0a1a0a') {
+        throw new Error('Google Slides export response is not a valid PNG image.');
+    }
 
     blob.setContentType('image/png');
     blob.setName('SF ESPORTS ARENA - POINT TABLE - ' + (stamp || fileStamp_()) + '.png');
     var file = getFinalPointTableFolder_().createFile(blob);
     if (!file || file.getSize() <= 8) throw new Error('PNG file was not saved correctly.');
-    Logger.log('Final high-resolution PNG saved: ' + file.getUrl() +
-        ' (' + file.getSize() + ' bytes; Google Slides LARGE thumbnail)');
+
+    Logger.log('Slide PNG saved in original slide resolution: ' + file.getUrl() +
+        ' (' + file.getSize() + ' bytes; direct Slides export, no Slides API)');
     return file;
 }
 
