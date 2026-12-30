@@ -17,12 +17,11 @@ const MATCH_FOLDER_IDS = [
     '1Qje_D3VyE0MPzfVI8EMFI58lLkCNGnxs'    // match screenshot 2
     ];
 
-    // Gemini models.
-    // With GEMINI_AUTO_MODELS = true (recommended) the system asks the Gemini API which models are active
-    // right now and uses the fastest ones first (see gemini.gs). The list below is only used when
-    // that is switched off or the model list cannot be read. Fastest and active names only.
+    // Gemini fallback model: stable, non-preview Flash-Lite endpoint.
+    // Groq Vision is tried first; this Gemini model is used only if Groq fails.
+    // Fixed model ID avoids automatic discovery selecting a faster but less suitable model.
     const GEMINI_AUTO_MODELS = false;
-    const GEMINI_MODELS = ['gemini-flash-latest'];
+    const GEMINI_MODELS = ['gemini-3.5-flash-lite'];
 
         // OpenAI (ChatGPT) models, used ONLY when Gemini fails for a screenshot.
         // The API key must be saved in Script Properties with the name: OPENAI_API_KEY
