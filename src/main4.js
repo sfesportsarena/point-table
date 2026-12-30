@@ -471,6 +471,61 @@ function savePointTableAsPNG(stamp) {
     return file;
 }
 
+// ---------- DISCORD ANNOUNCEMENT ----------
+// Reads the webhook from Script Properties (key: DC_WEBHOOK).
+// Posts the newly generated point-table PNG with a live top-three summary.
+function postPointTableToDiscord_(pngFile, ss) {
+    var props = PropertiesService.getScriptProperties();
+    var webhook = String(props.getProperty('DC_WEBHOOK') || '').trim();
+    if (!webhook) throw new Error('DC_WEBHOOK is missing from Script Properties.');
+
+    var pointSheet = ss.getSheetByName('POINT TABLE');
+    if (!pointSheet || pointSheet.getLastRow() < 2) {
+        throw new Error('POINT TABLE has no ranked teams to announce.');
+    }
+
+    var rows = pointSheet.getRange(2, 1, Math.min(3, pointSheet.getLastRow() - 1), 7).getDisplayValues();
+    var medals = ['🥇', '🥈', '🥉'];
+    var leaderboard = [];
+    for (var i = 0; i < rows.length; i++) {
+        var teamName = String(rows[i][1] || '').trim();
+        var totalPoints = String(rows[i][6] || '').trim();
+        if (!teamName) continue;
+        leaderboard.push(medals[i] + ' **' + teamName + '** — **' + (totalPoints || '0') + ' pts**');
+    }
+    if (!leaderboard.length) throw new Error('Could not read the top three teams from POINT TABLE.');
+
+    var winner = String(rows[0][1] || 'the winning team').trim();
+    var content = '🏆 **Congratulations, ' + winner + '!**\n' +
+        'A great performance in the SF ESPORTS ARENA standings!\n\n' +
+        '**TOP 3 LEADERBOARD**\n' + leaderboard.join('\n');
+
+    var blob = pngFile.getBlob().setContentType('image/png');
+    blob.setName(pngFile.getName());
+    var payload = {
+        payload_json: JSON.stringify({
+            content: content,
+            allowed_mentions: { parse: [] }
+        }),
+        'files[0]': blob
+    };
+
+    var response = UrlFetchApp.fetch(webhook, {
+        method: 'post',
+        payload: payload,
+        muteHttpExceptions: true
+    });
+    var code = response.getResponseCode();
+    if (code < 200 || code >= 300) {
+        throw new Error('Discord webhook returned HTTP ' + code + ': ' +
+            response.getContentText().slice(0, 180));
+    }
+
+    props.setProperty('SFA_DISCORD_LAST_POSTED_PNG_ID', pngFile.getId());
+    Logger.log('Discord announcement sent for PNG: ' + pngFile.getUrl());
+    return 'Discord announcement sent.';
+}
+
 // ---------- STATUS, TOAST, ONE-CLICK BUTTON ----------
 
 // Writes progress into the status cell of the CONTROL row that was ticked.
@@ -529,7 +584,10 @@ function processFinalPointTable() {
         var pngNote = 'PNG saved.';
         try {
             toast_('Saving PNG...');
-            savePointTableAsPNG(stamp);
+            var pngFile = savePointTableAsPNG(stamp);
+            toast_('Posting leaderboard to Discord...');
+            postPointTableToDiscord_(pngFile, ss);
+            pngNote = 'PNG saved; Discord post sent.';
         } catch (pe) {
             pngNote = 'PNG failed: ' + String(pe.message).slice(0, 60);
         }
