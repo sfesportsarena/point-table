@@ -42,13 +42,9 @@ function onControlEdit(e) {
   if (e.range.getColumn() !== 2) return;
 
   var fn = null;
-  if (/no ?import|without import/.test(label)) fn = runAllNoImport;
-  else if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
-  else if (label.indexOf('gemini') !== -1) fn = runAll;
+  if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
   else if (/run match 1.*(drive|screenshot)|match 1.*scan/.test(label)) fn = runMatch1;
   else if (/run match 2.*(drive|screenshot)|match 2.*scan/.test(label)) fn = runMatch2;
-  else if (/install.*drive.*auto.?scan/.test(label)) fn = installDriveWatchTrigger;
-  else if (/scan new.*drive.*screenshot/.test(label)) fn = scanNewMatchScreenshots;
 
   if (!fn) {
     // Ignore decorative headings or legacy checkboxes; never write an error
