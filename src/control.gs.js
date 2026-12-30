@@ -43,6 +43,7 @@ function onControlEdit(e) {
 
   var fn = null;
   if (/no ?import|without import/.test(label)) fn = runAllNoImport;
+  else if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
   else if (label.indexOf('manual') !== -1) fn = runManualUpdate;
   else if (label.indexOf('gemini') !== -1) fn = runAll;
   else if (/run match 1.*(drive|screenshot)|match 1.*scan/.test(label)) fn = runMatch1;
@@ -217,6 +218,7 @@ function ensureMatchScanControls_(sheet) {
   var actions = [
     'Run Match 1 - Drive screenshots',
     'Run Match 2 - Drive screenshots',
+    'Build final point table from MATCH INPUT',
     'Install 1-minute Drive auto-scan',
     'Scan new Drive screenshots now'
   ];
