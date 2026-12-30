@@ -255,76 +255,21 @@ var DRIVE_FILE_PREFIX_ = 'SFA_DRIVE_FILE_';
 // reprocess old tournament screenshots. Future uploads/edits are detected.
 function installDriveWatchTrigger() {
   ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === 'scanNewMatchScreenshots') {
-      ScriptApp.deleteTrigger(t);
-    }
+    if (t.getHandlerFunction() === 'scanNewMatchScreenshots') ScriptApp.deleteTrigger(t);
   });
-
-  var props = PropertiesService.getScriptProperties();
-  MATCH_FOLDER_IDS.forEach(function(folderId) {
-    getScreenshotFiles(folderId).forEach(function(file) {
-      var fileKey = DRIVE_FILE_PREFIX_ + file.getId();
-      if (!props.getProperty(fileKey)) props.setProperty(fileKey, String(file.getLastUpdated().getTime()));
-    });
-  });
-
-  props.setProperty('SFA_DRIVE_WATCH_INSTALLED', 'true');
-
-  ScriptApp.newTrigger('scanNewMatchScreenshots')
-    .timeBased()
-    .everyMinutes(1)
-    .create();
-
-  var msg = 'Drive auto-scan installed (checks Match 1 / Match 2 every minute). Existing images were baselined; new or edited images will be processed automatically.';
-  Logger.log(msg);
-  try { SpreadsheetApp.getActiveSpreadsheet().toast(msg, 'SF ESPORTS ARENA', 8); } catch (e) {}
-  return msg;
+  PropertiesService.getScriptProperties().deleteProperty('SFA_DRIVE_WATCH_INSTALLED');
+  return 'Automatic two-folder scanning is disabled. Use the separate Match 1 and Match 2 checkboxes.';
 }
 
 // Called by the one-minute trigger. If any image in a match folder is new
 // or edited, the complete folder is re-read so overlapping screenshots are
 // merged together instead of replacing one another with partial results.
 function scanNewMatchScreenshots() {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return 'Skipped: another script run is active.';
-
-  try {
-    var props = PropertiesService.getScriptProperties();
-    if (props.getProperty('SFA_DRIVE_WATCH_INSTALLED') !== 'true') return 'Install the 1-minute Drive auto-scan first.';
-    if (props.getProperty(JOB_KEY)) return 'Skipped: a screenshot job is already running.';
-
-    var changedMatches = [];
-    var currentIds = {};
-
-    MATCH_FOLDER_IDS.forEach(function(folderId, index) {
-      var changed = false;
-      getScreenshotFiles(folderId).forEach(function(file) {
-        var id = file.getId();
-        var stamp = file.getLastUpdated().getTime();
-        currentIds[id] = true;
-        var saved = Number(props.getProperty(DRIVE_FILE_PREFIX_ + id) || 0);
-        if (stamp > saved) changed = true;
-      });
-      if (changed) changedMatches.push(index + 1);
-    });
-
-    // Remove stale checkpoints for files no longer in either match folder.
-    var allProps = props.getProperties();
-    Object.keys(allProps).forEach(function(key) {
-      if (key.indexOf(DRIVE_FILE_PREFIX_) === 0) {
-        var id = key.substring(DRIVE_FILE_PREFIX_.length);
-        if (!currentIds[id]) props.deleteProperty(key);
-      }
-    });
-
-    if (!changedMatches.length) return 'No new or edited match screenshots.';
-
-    var msg = startJob_(changedMatches, false, false);
-    Logger.log('Automatic Drive scan started for match(es): ' + changedMatches.join(', '));
-    return msg;
-  } finally {
-    lock.releaseLock();
-  }
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'scanNewMatchScreenshots') ScriptApp.deleteTrigger(t);
+  });
+  PropertiesService.getScriptProperties().deleteProperty('SFA_DRIVE_WATCH_INSTALLED');
+  return 'Automatic scanning is disabled. Use the separate Match 1 and Match 2 checkboxes.';
 }
 
 // Called only after the extracted rows have been saved into MATCH INPUT.
