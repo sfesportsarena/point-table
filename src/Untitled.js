@@ -21,11 +21,8 @@ const MATCH_FOLDER_IDS = [
     // With GEMINI_AUTO_MODELS = true (recommended) the system asks the Gemini API which models are active
     // right now and uses the fastest ones first (see gemini.gs). The list below is only used when
     // that is switched off or the model list cannot be read. Fastest and active names only.
-    const GEMINI_AUTO_MODELS = true;
-    const GEMINI_MODELS = [
-      'gemini-flash-latest',
-        'gemini-flash-lite-latest'
-        ];
+    const GEMINI_AUTO_MODELS = false;
+    const GEMINI_MODELS = ['gemini-flash-latest'];
 
         // OpenAI (ChatGPT) models, used ONLY when Gemini fails for a screenshot.
         // The API key must be saved in Script Properties with the name: OPENAI_API_KEY
@@ -244,7 +241,7 @@ function startJob_(matchNos, replaceAll, skipImport) {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           return busyMsg;
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               }
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  if (job.done < job.tasks.length) Utilities.sleep(2000);
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     }
 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       if (job.done < job.tasks.length) {
