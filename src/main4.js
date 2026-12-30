@@ -520,15 +520,40 @@ function postPointTableToDiscord_(pngFile, ss) {
         'files[0]': blob
     };
 
-    var response = UrlFetchApp.fetch(webhook, {
-        method: 'post',
-        payload: payload,
-        muteHttpExceptions: true
-    });
-    var code = response.getResponseCode();
-    if (code < 200 || code >= 300) {
-        throw new Error('Discord webhook returned HTTP ' + code + ': ' +
-            response.getContentText().slice(0, 180));
+    var response = null;
+    var code = 0;
+    var lastBody = '';
+    // Respect Discord's Retry-After when available. Cloudflare 1015 responses
+    // sometimes omit it, so use a cautious exponential cooldown (15/30/60 sec).
+    for (var attempt = 0; attempt < 4; attempt++) {
+        response = UrlFetchApp.fetch(webhook, {
+            method: 'post',
+            payload: payload,
+            muteHttpExceptions: true
+        });
+        code = response.getResponseCode();
+        if (code >= 200 && code < 300) break;
+        lastBody = response.getContentText().slice(0, 240);
+        if (code !== 429 || attempt === 3) {
+            throw new Error('Discord webhook returned HTTP ' + code + ': ' + lastBody);
+        }
+        var waitSeconds = 0;
+        try {
+            var headers = response.getAllHeaders ? response.getAllHeaders() : {};
+            var retryHeader = headers['Retry-After'] || headers['retry-after'];
+            if (retryHeader) waitSeconds = Number(retryHeader);
+        } catch (headerError) {}
+        try {
+            var parsed = JSON.parse(response.getContentText());
+            if (parsed && parsed.retry_after != null) waitSeconds = Number(parsed.retry_after);
+        } catch (jsonError) {}
+        if (!(waitSeconds > 0)) waitSeconds = 15 * Math.pow(2, attempt);
+        waitSeconds = Math.min(Math.max(waitSeconds, 2), 90);
+        Logger.log('Discord rate limited (HTTP 429). Waiting ' + waitSeconds + ' seconds before retry ' + (attempt + 2) + '/4.');
+        Utilities.sleep(Math.ceil(waitSeconds * 1000));
+    }
+    if (!response || code < 200 || code >= 300) {
+        throw new Error('Discord webhook did not accept the PNG after retries. HTTP ' + code + ': ' + lastBody);
     }
 
     props.setProperty('SFA_DISCORD_LAST_POSTED_PNG_ID', pngFile.getId());
@@ -607,3 +632,42 @@ function processFinalPointTable() {
 }
 
 // END OF slides.gs
+
+// Manual recovery: send the newest valid PNG already saved in the configured
+// final Drive folder. This deliberately does NOT rebuild points or export files.
+function sendLatestPointTableToDiscord() {
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(5000)) throw new Error('Another point-table task is running. Try again shortly.');
+    try {
+        var folder = getFinalPointTableFolder_();
+        var files = folder.getFiles();
+        var latest = null;
+        var prefix = 'SF ESPORTS ARENA - POINT TABLE - ';
+        while (files.hasNext()) {
+            var file = files.next();
+            if (file.getMimeType() !== 'image/png' || file.getName().indexOf(prefix) !== 0) continue;
+            if (!latest || file.getLastUpdated().getTime() > latest.getLastUpdated().getTime()) latest = file;
+        }
+        if (!latest) throw new Error('No point-table PNG found in the configured final Drive folder.');
+        var props = PropertiesService.getScriptProperties();
+        if (props.getProperty('SFA_DISCORD_LAST_POSTED_PNG_ID') === latest.getId()) {
+            return 'Latest PNG was already sent successfully to Discord. No duplicate sent.';
+        }
+        // Verify the stored file is a real PNG before sending.
+        var bytes = latest.getBlob().getBytes();
+        var signature = bytes.slice(0, 8).map(function(b) {
+            var n = b < 0 ? b + 256 : b;
+            return ('0' + n.toString(16)).slice(-2);
+        }).join('');
+        if (signature !== '89504e470d0a1a0a') throw new Error('Latest Drive image is not a valid PNG.');
+        var ss = getSpreadsheet_();
+        toast_('Manual Discord recovery: sending latest saved PNG...');
+        var result = postPointTableToDiscord_(latest, ss);
+        var msg = result + ' File: ' + latest.getName();
+        toast_(msg);
+        Logger.log('Manual Discord recovery sent: ' + latest.getUrl());
+        return msg;
+    } finally {
+        lock.releaseLock();
+    }
+}
