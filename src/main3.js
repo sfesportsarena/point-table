@@ -126,11 +126,11 @@ function calculatePointsFromInput(ss) {
 
     if (out.length) {
         resSheet.getRange(2, 1, out.length, 9).setValues(out);
-        for (var o = 0; o < out.length; o++) {
-            if (out[o][8] !== 'OK') {
-                resSheet.getRange(o + 2, 1, 1, 9).setBackground('#f4b6b6');
-            }
-        }
+        var rowBackgrounds = out.map(function (row) {
+            var color = row[8] !== 'OK' ? '#f4b6b6' : '#ffffff';
+            return [color, color, color, color, color, color, color, color, color];
+        });
+        resSheet.getRange(2, 1, out.length, 9).setBackgrounds(rowBackgrounds);
     }
     resSheet.autoResizeColumns(1, 9);
 
