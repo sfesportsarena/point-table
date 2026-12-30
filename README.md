@@ -13,20 +13,22 @@
 
 **AI does not assign teams or calculate points.** Team matching and all scoring remain in the spreadsheet code.
 
-## Automatic Drive monitoring
+## Manual match scanning and final point-table action
 
-After deploying the repository to the original Apps Script project:
+Upload the four scoreboard screenshots for each match into its own Google Drive folder:
+- Match 1: `1O_cKxZMLtP1TsqxqQCR7xSgQ3QaIzbL4`
+- Match 2: `1Qje_D3VyE0MPzfVI8EMFI58lLkCNGnxs`
 
-1. Open the POINT TABLE spreadsheet and reload it.
-2. Open the **SF ESPORTS ARENA** menu.
-3. Select **Install 1-minute Drive auto-scan** and approve the requested permissions.
-4. The installed clock trigger checks both match folders once per minute.
-5. When a screenshot is new or edited, the system re-reads every image in that match folder. This is intentional: it merges overlapping screenshots for a match rather than replacing results with a partial screenshot.
-6. The file's Drive ID and last-updated timestamp are recorded only after its extracted rows have been saved to `MATCH INPUT`. An edit made while a job is running is picked up by a later scan.
+In the CONTROL tab:
+1. Tick **Run Match 1 - Drive screenshots** to scan only the Match 1 folder. AI extracts the 12 team slots, player names and kills, then saves the extracted rows into the Match 1 section of `MATCH INPUT`.
+2. Tick **Run Match 2 - Drive screenshots** to scan only the Match 2 folder. It saves into the Match 2 section and keeps Match 1 rows already saved for that same daily cycle.
+3. Only when ready, tick **Build final point table from MATCH INPUT**. This is the only action that matches teams against `TEAM DATABASE`, calculates points, builds `MATCH RESULTS` and `POINT TABLE`, and updates the output files.
 
-Installation baselines the images already in the folders, so historical screenshots are not unexpectedly reprocessed. Use **Scan new Drive screenshots now** to manually check for changes after installation.
+AI is used only for screenshot extraction. Team-leader identification and scoring remain spreadsheet-side. A match scan never creates or rebuilds the point table.
 
-**Timing note:** Apps Script supports a one-minute recurring trigger, but Google does not guarantee that it will start within exactly 60 seconds of a Drive upload. Actual detection and processing can take longer depending on trigger scheduling, AI response time, and the number of screenshots.
+At the first successful match scan on a new script-local calendar day, the previous cycle's data rows are cleared from `MATCH INPUT`, `MATCH RESULTS`, and `POINT TABLE`. The second match scan that day preserves the first match's saved input. This prevents yesterday's results from mixing with today's cycle.
+
+Automatic two-folder Drive polling is disabled. Run **Setup CONTROL sheet** once after deploying this update; it reinstalls the edit trigger and removes any old automatic Drive polling trigger. The **STOP SCANNING** checkbox still stops an active scan from starting further screenshot reads.
 
 ## Main spreadsheet tabs
 
