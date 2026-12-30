@@ -44,6 +44,7 @@ function onControlEdit(e) {
   var fn = null;
   if (/setup.*repair.*all systems|setup all systems/.test(label)) fn = setupAllSystems;
   else if (/build.*final.*point table|final.*point table/.test(label)) fn = runManualUpdate;
+  else if (/manual discord recovery|retry discord/.test(label)) fn = sendLatestPointTableToDiscord;
   else if (/run match 1.*(drive|screenshot)|match 1.*scan/.test(label)) fn = runMatch1;
   else if (/run match 2.*(drive|screenshot)|match 2.*scan/.test(label)) fn = runMatch2;
 
@@ -218,6 +219,7 @@ function setupControlSheet() {
 
   ensureMatchScanControls_(sheet);
   ensureSetupAllSystemsControl_(sheet);
+  ensureDiscordRecoveryControl_(sheet);
   installControlTrigger();
   var message = created
     ? 'CONTROL tab created and checkbox trigger installed.'
@@ -354,4 +356,29 @@ function markDriveTasksProcessed_(tasks) {
     }
     if (stamp) props.setProperty(DRIVE_FILE_PREFIX_ + task.id, String(stamp));
   });
+}
+
+// Adds a dedicated fourth CONTROL action for Discord-only recovery.
+// It never rebuilds the slide, recalculates points, or exports a new PNG.
+function ensureDiscordRecoveryControl_(sheet) {
+  var last = Math.max(sheet.getLastRow(), 1);
+  var labels = sheet.getRange(1, 1, last, 1).getDisplayValues();
+  var rowNo = -1;
+  for (var i = 0; i < labels.length; i++) {
+    if (/manual discord recovery|retry discord/i.test(String(labels[i][0] || ''))) {
+      rowNo = i + 1;
+      break;
+    }
+  }
+  if (rowNo === -1) rowNo = last + 2;
+  sheet.getRange(rowNo, 1).setValue('MANUAL DISCORD RECOVERY');
+  sheet.getRange(rowNo, 2).insertCheckboxes();
+  if (sheet.getRange(rowNo, 2).getValue() !== true) sheet.getRange(rowNo, 2).setValue(false);
+  if (!String(sheet.getRange(rowNo, 3).getValue() || '').trim()) {
+    sheet.getRange(rowNo, 3).setValue('Use only if automatic Discord delivery fails');
+  }
+  sheet.getRange(rowNo, 1, 1, 3).setVerticalAlignment('middle').setWrap(true);
+  sheet.getRange(rowNo, 1).setFontWeight('bold').setFontColor('#b00020');
+  sheet.getRange(rowNo, 2).setHorizontalAlignment('center');
+  sheet.setRowHeight(rowNo, 36);
 }
