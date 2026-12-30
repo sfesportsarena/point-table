@@ -38,6 +38,8 @@ const MATCH_FOLDER_IDS = [
 
               const SLIDES_ID = '1U-5f3Ib-38IKUKsc5QL3LS5BOS2NG6QRKq5MAqvgZdE';
               const FINAL_FOLDER_NAME = 'SF ESPORTS ARENA - FINAL POINT TABLE';
+// Dedicated Drive folder watched by the Discord posting automation.
+const FINAL_OUTPUT_FOLDER_ID = '151vNMwO3UHPSNvdmhppL-GwQjP9FzTyc';
 
               const INPUT_HEADER = ['MATCH', 'PLACE', 'PLAYER 1', 'KILLS 1', 'PLAYER 2', 'KILLS 2',
                                     'PLAYER 3', 'KILLS 3', 'PLAYER 4', 'KILLS 4', 'CHECK'];
