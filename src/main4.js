@@ -383,10 +383,8 @@ function updatePointTableSlide(ss) {
 // ---------- PDF EXPORT (maximum quality: text and shapes stay vector) ----------
 
 function getFinalPointTableFolder_() {
-    var parent = DriveApp.getFolderById(FOLDER_ID);
-    var folders = parent.getFoldersByName(FINAL_FOLDER_NAME);
-    if (folders.hasNext()) return folders.next();
-    return parent.createFolder(FINAL_FOLDER_NAME);
+    // Save PNG and PDF directly in the externally watched Drive folder.
+    return DriveApp.getFolderById(FINAL_OUTPUT_FOLDER_ID);
 }
 
 // No Slides API / Cloud project needed.
@@ -479,87 +477,8 @@ function savePointTableAsPNG(stamp) {
     return file;
 }
 
-// ---------- DISCORD ANNOUNCEMENT ----------
-
-// ---------- DISCORD ANNOUNCEMENT ----------
-// Reads the webhook from Script Properties (key: DC_WEBHOOK).
-// Posts the newly generated point-table PNG with a live top-three summary.
-function postPointTableToDiscord_(pngFile, ss) {
-    var props = PropertiesService.getScriptProperties();
-    var webhook = String(props.getProperty('DC_WEBHOOK') || '').trim();
-    if (!webhook) throw new Error('DC_WEBHOOK is missing from Script Properties.');
-
-    var pointSheet = ss.getSheetByName('POINT TABLE');
-    if (!pointSheet || pointSheet.getLastRow() < 2) {
-        throw new Error('POINT TABLE has no ranked teams to announce.');
-    }
-
-    var rows = pointSheet.getRange(2, 1, Math.min(3, pointSheet.getLastRow() - 1), 7).getDisplayValues();
-    var medals = ['🥇', '🥈', '🥉'];
-    var leaderboard = [];
-    for (var i = 0; i < rows.length; i++) {
-        var teamName = String(rows[i][1] || '').trim();
-        var totalPoints = String(rows[i][6] || '').trim();
-        if (!teamName) continue;
-        leaderboard.push(medals[i] + ' **' + teamName + '** — **' + (totalPoints || '0') + ' pts**');
-    }
-    if (!leaderboard.length) throw new Error('Could not read the top three teams from POINT TABLE.');
-
-    var winner = String(rows[0][1] || 'the winning team').trim();
-    var content = '🏆 **Congratulations, ' + winner + '!**\n' +
-        'A great performance in the SF ESPORTS ARENA standings!\n\n' +
-        '**TOP 3 LEADERBOARD**\n' + leaderboard.join('\n');
-
-    var blob = pngFile.getBlob().setContentType('image/png');
-    blob.setName(pngFile.getName());
-    var payload = {
-        payload_json: JSON.stringify({
-            content: content,
-            allowed_mentions: { parse: [] }
-        }),
-        'files[0]': blob
-    };
-
-    var response = null;
-    var code = 0;
-    var lastBody = '';
-    // Respect Discord's Retry-After when available. Cloudflare 1015 responses
-    // sometimes omit it, so use a cautious exponential cooldown (15/30/60 sec).
-    for (var attempt = 0; attempt < 4; attempt++) {
-        response = UrlFetchApp.fetch(webhook, {
-            method: 'post',
-            payload: payload,
-            muteHttpExceptions: true
-        });
-        code = response.getResponseCode();
-        if (code >= 200 && code < 300) break;
-        lastBody = response.getContentText().slice(0, 240);
-        if (code !== 429 || attempt === 3) {
-            throw new Error('Discord webhook returned HTTP ' + code + ': ' + lastBody);
-        }
-        var waitSeconds = 0;
-        try {
-            var headers = response.getAllHeaders ? response.getAllHeaders() : {};
-            var retryHeader = headers['Retry-After'] || headers['retry-after'];
-            if (retryHeader) waitSeconds = Number(retryHeader);
-        } catch (headerError) {}
-        try {
-            var parsed = JSON.parse(response.getContentText());
-            if (parsed && parsed.retry_after != null) waitSeconds = Number(parsed.retry_after);
-        } catch (jsonError) {}
-        if (!(waitSeconds > 0)) waitSeconds = 15 * Math.pow(2, attempt);
-        waitSeconds = Math.min(Math.max(waitSeconds, 2), 90);
-        Logger.log('Discord rate limited (HTTP 429). Waiting ' + waitSeconds + ' seconds before retry ' + (attempt + 2) + '/4.');
-        Utilities.sleep(Math.ceil(waitSeconds * 1000));
-    }
-    if (!response || code < 200 || code >= 300) {
-        throw new Error('Discord webhook did not accept the PNG after retries. HTTP ' + code + ': ' + lastBody);
-    }
-
-    props.setProperty('SFA_DISCORD_LAST_POSTED_PNG_ID', pngFile.getId());
-    Logger.log('Discord announcement sent for PNG: ' + pngFile.getUrl());
-    return 'Discord announcement sent.';
-}
+// Discord delivery is handled by the external Drive-folder automation.
+// This Apps Script only saves the PNG/PDF into FINAL_OUTPUT_FOLDER_ID.
 
 // ---------- STATUS, TOAST, ONE-CLICK BUTTON ----------
 
@@ -612,28 +531,16 @@ function processFinalPointTable() {
         toast_('Exporting high-resolution PNG...');
         var pngFile = savePointTableAsPNG(stamp);
 
-        // Try automatic Discord delivery immediately after the PNG is verified
-        // and saved. A Discord failure must not prevent the PDF backup export.
-        var discordStatus = '';
-        var discordError = '';
-        toast_('Posting PNG leaderboard to Discord...');
-        try {
-            discordStatus = postPointTableToDiscord_(pngFile, ss);
-        } catch (sendError) {
-            discordError = String(sendError.message || sendError);
-            Logger.log('Automatic Discord delivery failed; use MANUAL DISCORD RECOVERY: ' + discordError);
-        }
-
+        // The watched Drive folder is the sole Discord-posting trigger.
+        // Do not call the Discord webhook here; that would cause duplicate posts.
         toast_('Exporting high-quality PDF...');
         var pdfFile = savePointTableAsPDF(stamp);
-        var summary = 'PNG + PDF saved in ' + FINAL_FOLDER_NAME + '. ' +
-            (discordStatus || ('Discord delivery FAILED: ' + discordError)) +
-            ' Rows needing a check: ' + bad +
+        var summary = 'PNG + PDF saved directly to the Discord-watched Drive folder. ' +
+            'Rows needing a check: ' + bad +
             ' (red rows in MATCH RESULTS). ' + LOGO_INFO_;
         toast_(summary);
         Logger.log('Final PNG: ' + pngFile.getUrl());
         Logger.log('Final PDF: ' + pdfFile.getUrl());
-        if (discordError) throw new Error('Point table and PNG/PDF saved, but automatic Discord delivery failed. Use MANUAL DISCORD RECOVERY. ' + discordError);
         return pdfFile;
     } catch (e) {
         toast_('FINAL BUILD FAILED: ' + String(e.message || e).slice(0, 170));
@@ -657,27 +564,18 @@ function sendLatestPointTableToDiscord() {
         var prefix = 'SF ESPORTS ARENA - POINT TABLE - ';
         while (files.hasNext()) {
             var file = files.next();
-            if (file.getMimeType() !== 'image/png' || file.getName().indexOf(prefix) !== 0) continue;
+            if (file.getMimeType() !== 'image/png' || file.getName().indexOf(prefix) !== 0 ||
+                file.getName().indexOf(' - REPOST') !== -1) continue;
             if (!latest || file.getLastUpdated().getTime() > latest.getLastUpdated().getTime()) latest = file;
         }
-        if (!latest) throw new Error('No point-table PNG found in the configured final Drive folder.');
-        var props = PropertiesService.getScriptProperties();
-        if (props.getProperty('SFA_DISCORD_LAST_POSTED_PNG_ID') === latest.getId()) {
-            return 'Latest PNG was already sent successfully to Discord. No duplicate sent.';
-        }
-        // Verify the stored file is a real PNG before sending.
-        var bytes = latest.getBlob().getBytes();
-        var signature = bytes.slice(0, 8).map(function(b) {
-            var n = b < 0 ? b + 256 : b;
-            return ('0' + n.toString(16)).slice(-2);
-        }).join('');
-        if (signature !== '89504e470d0a1a0a') throw new Error('Latest Drive image is not a valid PNG.');
-        var ss = getSpreadsheet_();
-        toast_('Manual Discord recovery: sending latest saved PNG...');
-        var result = postPointTableToDiscord_(latest, ss);
-        var msg = result + ' File: ' + latest.getName();
+        if (!latest) throw new Error('No point-table PNG found in the Discord-watched Drive folder.');
+        // Create a fresh file event in the watched folder to re-trigger its Discord automation.
+        var copyName = prefix + fileStamp_() + ' - REPOST.png';
+        var copy = latest.makeCopy(copyName, folder);
+        if (!copy || copy.getSize() <= 8) throw new Error('Could not create a valid repost trigger copy.');
+        var msg = 'Repost trigger copy created in the watched Drive folder: ' + copy.getName();
         toast_(msg);
-        Logger.log('Manual Discord recovery sent: ' + latest.getUrl());
+        Logger.log(msg + ' | ' + copy.getUrl());
         return msg;
     } finally {
         lock.releaseLock();
