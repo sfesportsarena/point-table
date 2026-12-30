@@ -14,7 +14,7 @@
 var GEMINI_API_BASE_ = 'https://generativelanguage.googleapis.com/v1beta/models';
 var GEMINI_CACHE_KEY_ = 'GEMINI_MODELS_CACHE';
 var GEMINI_CACHE_MS_ = 6 * 60 * 60 * 1000;   // the live list is reused for 6 hours
-var GEMINI_MAX_CANDIDATES_ = 5;              // models tried per screenshot, at most
+var GEMINI_MAX_CANDIDATES_ = 1;              // models tried per screenshot, at most
 var GEMINI_LITE_FIRST_ = false;              // true = the smaller flash-lite models first (faster, a little less accurate)
 var GEMINI_FALLBACK_ = ['gemini-flash-latest', 'gemini-flash-lite-latest'];   // when nothing else is known
 
@@ -147,7 +147,7 @@ function geminiAutoOn_() {
                                                                                                                                                                                                                                                       for (var i = 0; i < imgs.length; i++) parts.push({ inline_data: { mime_type: imgs[i].mime, data: imgs[i].data } });
 
                                                                                                                                                                                                                                                         var backup = hasOpenAiKey_();
-                                                                                                                                                                                                                                                          var rounds = backup ? 1 : 2;           // with a backup, fail fast and hand over to OpenAI
+                                                                                                                                                                                                                                                          var rounds = 1;                        // one Gemini attempt; caller handles any configured backup
                                                                                                                                                                                                                                                             var startedAt = Date.now();
                                                                                                                                                                                                                                                               var tried = [];
 
